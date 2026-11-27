@@ -24,6 +24,13 @@
       options = [ "fmask=0077" "dmask=0077" ];
     };
 
+  # "Persistent" data partition (/dev/nvme0n1p5), mounted at boot.
+  # Referenced by UUID (labels/UUIDs survive device renaming).
+  fileSystems."/persistent" =
+    { device = "/dev/disk/by-uuid/d44a30fb-24da-42fb-9c45-2580c3ba7e2a";
+      fsType = "ext4";
+    };
+
   swapDevices = [ ];
 
   nixpkgs.hostPlatform = lib.mkDefault "x86_64-linux";
