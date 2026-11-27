@@ -1,14 +1,24 @@
 # Waybar status bar for Sway.
 # Shows workspaces, window, tray, network, VPN status, audio, battery and clock.
-# Interactive: click the network module for a Wi-Fi menu, the VPN module for a
-# VPN connect/disconnect menu.
+# Interactive: click the network module for a Wi-Fi menu (connect/disconnect and
+# enable/disable the wifi radio), click the VPN module for a VPN menu (Mullvad
+# and the Ensimag OpenVPN service).
+#
+# Exactly one bar runs: waybar is started as a systemd user service when the
+# sway session starts (programs.waybar.enable), and the stock sway
+# `bar { ... }` block (which would start a second, plain swaybar) is stripped
+# from /etc/sway/config below.
 { config, lib, pkgs, ... }:
 
 let
+  mullvadCli = "${pkgs.mullvad}/bin/mullvad";
+
   vpnStatus = pkgs.writeShellScript "waybar-vpn-status" ''
     # Reports VPN status as JSON for a waybar custom module.
-    # Detects active NetworkManager VPN/wireguard connections (by name)
-    # and the Ensimag openvpn systemd service.
+    # Detects active NetworkManager VPN/wireguard connections (by name),
+    # the Ensimag openvpn systemd service and the Mullvad tunnel.
+    export PATH=${lib.makeBinPath [ pkgs.networkmanager pkgs.systemd pkgs.mullvad ]}:''${PATH:+:$PATH}
+
     vpn_name=""
     tooltip="No VPN connected"
 
@@ -22,12 +32,24 @@ let
           ;;
       esac
     done <<EOF
-$active
-EOF
+    $active
+    EOF
 
     if [ -z "$vpn_name" ] && systemctl is-active --quiet openvpn-ensimag; then
       vpn_name="Ensimag VPN"
       tooltip="Ensimag VPN (openvpn-ensimag) connected"
+    fi
+
+    if [ -z "$vpn_name" ]; then
+      # "Connected" only ever appears with a capital C while the tunnel is up
+      # ("Disconnected"/"Offline" do not match).
+      mullvad_status="$(${mullvadCli} status 2>/dev/null || true)"
+      case "$mullvad_status" in
+        *Connected*)
+          vpn_name="Mullvad"
+          tooltip="Mullvad VPN connected"
+          ;;
+      esac
     fi
 
     if [ -n "$vpn_name" ]; then
@@ -38,39 +60,54 @@ EOF
   '';
 
   wifiMenu = pkgs.writeShellScript "waybar-wifi-menu" ''
-    # Wi-Fi picker: left-click on the waybar network module.
+    # Wi-Fi picker: click on the waybar network module.
+    # Also offers enabling/disabling the wifi radio explicitly: a radio that is
+    # off used to be indistinguishable from "no networks" in the bar.
     export PATH=${lib.makeBinPath [ pkgs.networkmanager pkgs.wofi pkgs.libnotify ]}:''${PATH:+:$PATH}
 
-    # Active wifi profile (to offer disconnecting from it).
-    active_profile=""
-    while IFS= read -r line; do
-      type="''${line%%:*}"; rest="''${line#*:}"
-      name="''${rest%:*}"; state="''${rest##*:}"
-      if [ "$type" = "802-11-wireless" ] && [ "$state" = "activated" ]; then
-        active_profile="$name"
-      fi
-    done < <(nmcli -t -f TYPE,NAME,STATE connection show --active 2>/dev/null)
-
     entries=""
-    [ -n "$active_profile" ] && entries+="disconnect: $active_profile"$'\n'
 
-    # Scanned networks: SSID<TAB>info (tab lets us recover the SSID exactly).
-    while IFS= read -r line; do
-      ssid="''${line%%:*}"; rest="''${line#*:}"
-      inuse="''${rest%%:*}"; rest="''${rest#*:}"
-      signal="''${rest%%:*}"; security="''${rest##*:}"
-      [ -n "$ssid" ] || continue
-      label="$ssid	(''${signal}%)"
-      [ "$inuse" = "*" ] && label+="  ●"
-      [ -n "$security" ] && [ "$security" != "--" ] && label+="  🔒"
-      entries+="$ssid	$label"$'\n'
-    done < <(nmcli -g SSID,IN-USE,SIGNAL,SECURITY device wifi list --rescan auto 2>/dev/null)
+    if [ "$(nmcli radio wifi)" = "enabled" ]; then
+      # Active wifi profile (to offer disconnecting from it).
+      active_profile=""
+      while IFS= read -r line; do
+        type="''${line%%:*}"; rest="''${line#*:}"
+        name="''${rest%:*}"; state="''${rest##*:}"
+        if [ "$type" = "802-11-wireless" ] && [ "$state" = "activated" ]; then
+          active_profile="$name"
+        fi
+      done < <(nmcli -t -f TYPE,NAME,STATE connection show --active 2>/dev/null)
 
-    [ -n "$entries" ] || { notify-send "Wi-Fi" "No networks found"; exit 0; }
+      [ -n "$active_profile" ] && entries+="disconnect: $active_profile"$'\n'
+
+      # Scanned networks: SSID<TAB>info (tab lets us recover the SSID exactly).
+      while IFS= read -r line; do
+        ssid="''${line%%:*}"; rest="''${line#*:}"
+        inuse="''${rest%%:*}"; rest="''${rest#*:}"
+        signal="''${rest%%:*}"; security="''${rest##*:}"
+        [ -n "$ssid" ] || continue
+        label="$ssid	(''${signal}%)"
+        [ "$inuse" = "*" ] && label+="  ●"
+        [ -n "$security" ] && [ "$security" != "--" ] && label+="  🔒"
+        entries+="$ssid	$label"$'\n'
+      done < <(nmcli -g SSID,IN-USE,SIGNAL,SECURITY device wifi list --rescan auto 2>/dev/null)
+
+      entries+="wifi: turn the radio off"$'\n'
+    else
+      entries+="wifi: turn the radio on"$'\n'
+    fi
 
     choice="$(printf '%b' "$entries" | ${pkgs.wofi}/bin/wofi --show dmenu --prompt wifi --width 35% --height 45%)" || exit 0
 
     case "$choice" in
+      "wifi: turn the radio on")
+        nmcli radio wifi on && notify-send "Wi-Fi" "Wi-Fi radio enabled" \
+          || notify-send -u critical "Wi-Fi" "Could not enable the Wi-Fi radio"
+        ;;
+      "wifi: turn the radio off")
+        nmcli radio wifi off && notify-send "Wi-Fi" "Wi-Fi radio disabled (click the bar icon to turn it back on)" \
+          || notify-send -u critical "Wi-Fi" "Could not disable the Wi-Fi radio"
+        ;;
       "disconnect: "*)
         profile="''${choice#disconnect: }"
         if nmcli connection down "$profile"; then
@@ -81,6 +118,7 @@ EOF
         ;;
       *)
         ssid="$(printf '%s' "$choice" | cut -f1)"
+        [ -n "$ssid" ] || exit 0
         # A saved profile connects directly (needed for e.g. eduroam).
         if nmcli -g NAME connection show 2>/dev/null | grep -Fxq "$ssid"; then
           if nmcli connection up "$ssid"; then
@@ -102,21 +140,30 @@ EOF
     esac
   '';
 
-  wifiToggle = pkgs.writeShellScript "waybar-wifi-toggle" ''
-    # Right-click on the network module toggles the wifi radio.
-    export PATH=${lib.makeBinPath [ pkgs.networkmanager pkgs.libnotify ]}:''${PATH:+:$PATH}
-    if [ "$(nmcli radio wifi)" = "enabled" ]; then
-      nmcli radio wifi off && notify-send "Wi-Fi" "Wi-Fi disabled"
-    else
-      nmcli radio wifi on && notify-send "Wi-Fi" "Wi-Fi enabled"
-    fi
-  '';
-
   vpnMenu = pkgs.writeShellScript "waybar-vpn-menu" ''
-    # VPN connect/disconnect picker: left-click on the waybar VPN module.
-    export PATH=${lib.makeBinPath [ pkgs.networkmanager pkgs.systemd pkgs.wofi pkgs.libnotify ]}:''${PATH:+:$PATH}
+    # VPN connect/disconnect picker: click on the waybar VPN module.
+    export PATH=${lib.makeBinPath [ pkgs.networkmanager pkgs.systemd pkgs.wofi pkgs.libnotify pkgs.mullvad ]}:''${PATH:+:$PATH}
 
     entries=""
+
+    # Mullvad (managed by its daemon, not by NetworkManager).
+    if ${mullvadCli} status >/dev/null 2>&1; then
+      case "$(${mullvadCli} status 2>/dev/null || true)" in
+        *Connected*) entries+="disconnect: Mullvad"$'\n' ;;
+        *)           entries+="connect: Mullvad"$'\n' ;;
+      esac
+    fi
+
+    # Ensimag OpenVPN systemd service.
+    if systemctl cat openvpn-ensimag.service >/dev/null 2>&1; then
+      if systemctl is-active --quiet openvpn-ensimag.service; then
+        entries+="disconnect: openvpn-ensimag"$'\n'
+      else
+        entries+="connect: openvpn-ensimag"$'\n'
+      fi
+    fi
+
+    # VPN/wireguard connections known to NetworkManager.
     while IFS= read -r line; do
       type="''${line%%:*}"
       name="''${line#*:}"
@@ -128,14 +175,6 @@ EOF
       esac
     done < <(nmcli -g TYPE,NAME connection show 2>/dev/null | grep -E '^(vpn|wireguard):')
 
-    if systemctl cat openvpn-ensimag.service >/dev/null 2>&1; then
-      if systemctl is-active --quiet openvpn-ensimag.service; then
-        entries+="disconnect: openvpn-ensimag"$'\n'
-      else
-        entries+="connect: openvpn-ensimag"$'\n'
-      fi
-    fi
-
     [ -n "$entries" ] || { notify-send "VPN" "No VPN connections configured"; exit 0; }
 
     choice="$(printf '%b' "$entries" | ${pkgs.wofi}/bin/wofi --show dmenu --prompt vpn --width 35% --height 30%)" || exit 0
@@ -145,26 +184,40 @@ EOF
 
     case "$action" in
       connect)
-        if [ "$target" = "openvpn-ensimag" ]; then
-          systemctl start openvpn-ensimag.service \
-            && notify-send "VPN" "Ensimag VPN connected" \
-            || notify-send -u critical "VPN" "Failed to start Ensimag VPN"
-        else
-          nmcli connection up "$target" \
-            && notify-send "VPN" "$target connected" \
-            || notify-send -u critical "VPN" "Failed to connect $target"
-        fi
+        case "$target" in
+          Mullvad)
+            ${mullvadCli} connect && notify-send "VPN" "Mullvad connected" \
+              || notify-send -u critical "VPN" "Failed to connect Mullvad"
+            ;;
+          openvpn-ensimag)
+            systemctl start openvpn-ensimag.service \
+              && notify-send "VPN" "Ensimag VPN connected" \
+              || notify-send -u critical "VPN" "Failed to start Ensimag VPN"
+            ;;
+          *)
+            nmcli connection up "$target" \
+              && notify-send "VPN" "$target connected" \
+              || notify-send -u critical "VPN" "Failed to connect $target"
+            ;;
+        esac
         ;;
       disconnect)
-        if [ "$target" = "openvpn-ensimag" ]; then
-          systemctl stop openvpn-ensimag.service \
-            && notify-send "VPN" "Ensimag VPN disconnected" \
-            || notify-send -u critical "VPN" "Failed to stop Ensimag VPN"
-        else
-          nmcli connection down "$target" \
-            && notify-send "VPN" "$target disconnected" \
-            || notify-send -u critical "VPN" "Failed to disconnect $target"
-        fi
+        case "$target" in
+          Mullvad)
+            ${mullvadCli} disconnect && notify-send "VPN" "Mullvad disconnected" \
+              || notify-send -u critical "VPN" "Failed to disconnect Mullvad"
+            ;;
+          openvpn-ensimag)
+            systemctl stop openvpn-ensimag.service \
+              && notify-send "VPN" "Ensimag VPN disconnected" \
+              || notify-send -u critical "VPN" "Failed to stop Ensimag VPN"
+            ;;
+          *)
+            nmcli connection down "$target" \
+              && notify-send "VPN" "$target disconnected" \
+              || notify-send -u critical "VPN" "Failed to disconnect $target"
+            ;;
+        esac
         ;;
     esac
   '';
@@ -193,19 +246,25 @@ EOF
       max-length = 60;
     };
 
+    # Clicking opens the Wi-Fi menu (right-click does the same: no hidden
+    # radio toggle that can silently switch wifi off).
     network = {
       format-wifi = "󰤨  {essid}";
       format-ethernet = "󰈀  wired";
-      format-disconnected = "󰤭";
-      tooltip-format-wifi = "{essid} ({signalStrength}%)\nleft-click: choose network\nright-click: toggle wifi";
-      tooltip-format-ethernet = "{ifname}: {ipaddr}\nleft-click: choose network";
+      format-disconnected = "󰤭  no network";
+      format-disabled = "󰤮  wifi off";
+      format = "󰤭  no network";
+      tooltip-format-wifi = "{essid} ({signalStrength}%)\nclick: Wi-Fi menu";
+      tooltip-format-ethernet = "{ifname}: {ipaddr}\nclick: Wi-Fi menu";
+      tooltip-format-disconnected = "Not connected\nclick: Wi-Fi menu";
+      tooltip-format-disabled = "Wi-Fi radio is off\nclick: Wi-Fi menu to turn it back on";
       on-click = "${wifiMenu}";
-      on-click-right = "${wifiToggle}";
+      on-click-right = "${wifiMenu}";
     };
 
     # VPN indicator: shows the connection name when a VPN is up,
     # nothing when down. Click opens a connect/disconnect menu for
-    # NM-imported .ovpn profiles and the openvpn-ensimag service.
+    # Mullvad, the openvpn-ensimag service and NM-imported profiles.
     "custom/vpn" = {
       exec = "${vpnStatus}";
       interval = 2;
@@ -237,6 +296,14 @@ EOF
       tooltip-format = "<big>{:%A %d %B %Y}</big>";
     };
   };
+
+  # The stock sway config shipped with sway ends in a `bar { ... }` block that
+  # starts a plain swaybar next to waybar (and, with a sway-side waybar block,
+  # results in three bars on screen). Keep everything before that block and
+  # re-add the config.d include that used to follow it.
+  swayConfig =
+    builtins.head (builtins.split "bar[[:space:]]*[{]" (builtins.readFile "${config.programs.sway.package}/etc/sway/config"))
+    + "\ninclude /etc/sway/config.d/*\n";
 in
 {
   programs.waybar.enable = true;
@@ -265,6 +332,11 @@ in
         color: #cdd6f4;
       }
 
+      #network.disabled,
+      #network.disconnected {
+        color: #f38ba8;
+      }
+
       #custom-vpn.connected {
         color: #a6e3a1;
       }
@@ -278,11 +350,8 @@ in
       }
     '';
 
-    # Make sway use waybar as its status bar.
-    "sway/config.d/waybar.conf".text = ''
-      bar {
-        swaybar_command ${pkgs.waybar}/bin/waybar
-      }
-    '';
+    # One bar only: this config has no `bar { ... }` block, so sway starts no
+    # swaybar and waybar (systemd user service) is the single bar on screen.
+    "sway/config".source = pkgs.writeText "sway-config" swayConfig;
   };
 }
