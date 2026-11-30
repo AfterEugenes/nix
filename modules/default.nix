@@ -9,6 +9,7 @@
     ./packages.nix
     ./users.nix
     ./waybar.nix
+    ./nvim.nix
 
     ./vpn
   ];

@@ -4,6 +4,12 @@
 # enable/disable the wifi radio), click the VPN module for a VPN menu (Mullvad
 # and the Ensimag OpenVPN service).
 #
+# Look: a dark bar where every right-side module is its own grey square tile
+# (a "button"), with spaces in between, and the workspaces are square outline
+# buttons. Attention states (muted, wifi off, vpn off, low battery) turn the
+# tile red. Inspired by https://github.com/GaetanLepage/nix-config
+# (modules/home/desktop/waybar).
+#
 # Exactly one bar runs: waybar is started as a systemd user service when the
 # sway session starts (programs.waybar.enable), and the stock sway
 # `bar { ... }` block (which would start a second, plain swaybar) is stripped
@@ -17,6 +23,8 @@ let
     # Reports VPN status as JSON for a waybar custom module.
     # Detects active NetworkManager VPN/wireguard connections (by name),
     # the Ensimag openvpn systemd service and the Mullvad tunnel.
+    # Always reports a visible label: the tile must be there whether the
+    # VPN is up or not (up: name, down: "off" on red).
     export PATH=${lib.makeBinPath [ pkgs.networkmanager pkgs.systemd pkgs.mullvad ]}:''${PATH:+:$PATH}
 
     vpn_name=""
@@ -52,10 +60,16 @@ let
       esac
     fi
 
+    # The newline inside the JSON string must stay a literal \n escape: printf
+    # would otherwise emit a real newline there and the output would not be
+    # valid JSON (waybar then dropped the module entirely).
+    # Keep the name JSON-safe (a stray quote would break parsing again).
+    vpn_name="$(printf '%s' "$vpn_name" | tr -d '"\\')"
+
     if [ -n "$vpn_name" ]; then
-      printf '{"text": "%s", "tooltip": "%s", "class": "connected"}\n' "$vpn_name" "$tooltip"
+      printf '{"text": "󰒃 %s", "tooltip": "%s\\nclick: VPN menu", "class": "connected"}\n' "$vpn_name" "$tooltip"
     else
-      printf '{"text": "", "tooltip": "%s", "class": "disconnected"}\n' "$tooltip"
+      printf '{"text": "󰒃 off", "tooltip": "%s\\nclick: VPN menu", "class": "disconnected"}\n' "$tooltip"
     fi
   '';
 
@@ -225,7 +239,7 @@ let
   waybarConfig = {
     layer = "top";
     position = "top";
-    height = 30;
+    height = 32;
 
     modules-left = [ "sway/workspaces" "sway/mode" ];
     modules-center = [ "sway/window" ];
@@ -240,6 +254,19 @@ let
 
     "sway/workspaces" = {
       disable-scroll = true;
+      # Always show workspaces 1-10 as a row of square buttons.
+      persistent-workspaces = {
+        "1" = [ ];
+        "2" = [ ];
+        "3" = [ ];
+        "4" = [ ];
+        "5" = [ ];
+        "6" = [ ];
+        "7" = [ ];
+        "8" = [ ];
+        "9" = [ ];
+        "10" = [ ];
+      };
     };
 
     "sway/window" = {
@@ -262,24 +289,25 @@ let
       on-click-right = "${wifiMenu}";
     };
 
-    # VPN indicator: shows the connection name when a VPN is up,
-    # nothing when down. Click opens a connect/disconnect menu for
+    # VPN indicator: always visible as a tile. Shows the connection name when
+    # a VPN is up, "off" when down. Click opens a connect/disconnect menu for
     # Mullvad, the openvpn-ensimag service and NM-imported profiles.
     "custom/vpn" = {
       exec = "${vpnStatus}";
       interval = 2;
       return-type = "json";
-      format = " {text}";
-      tooltip = false;
+      format = "{text}";
       on-click = "${vpnMenu}";
     };
 
     pulseaudio = {
       format = "{icon}  {volume}";
-      format-muted = "  muted";
+      format-muted = "󰖁  muted";
       format-icons = {
-        default = [ "" "" "" ];
+        default = [ "󰕿" "󰖀" "󰕾" ];
       };
+      scroll-step = 5;
+      on-click = "${pkgs.pulseaudio}/bin/pactl set-sink-mute @DEFAULT_SINK@ toggle";
     };
 
     battery = {
@@ -288,12 +316,18 @@ let
         critical = 15;
       };
       format = "{icon}  {capacity}%";
-      format-icons = [ "" "" "" "" "" ];
+      format-charging = "󰂄  {capacity}%";
+      format-icons = [ "󰁺" "󰁼" "󰁾" "󰂀" "󰁹" ];
     };
 
     clock = {
-      format = "  {:%H:%M}";
+      format = "󰥔  {:%H:%M}";
       tooltip-format = "<big>{:%A %d %B %Y}</big>";
+    };
+
+    tray = {
+      icon-size = 18;
+      spacing = 4;
     };
   };
 
@@ -308,45 +342,81 @@ in
 {
   programs.waybar.enable = true;
 
+  # The bar icons need a Nerd Font.
+  fonts.packages = [ pkgs.nerd-fonts.ubuntu-mono ];
+
   environment.etc = {
     "xdg/waybar/config".text = builtins.toJSON waybarConfig;
 
+    # Square button-tile look (inspired by github.com/GaetanLepage/nix-config):
+    # a dark bar where every module is its own grey square tile, spaced apart
+    # from its neighbours. Nothing is pure white: grey on black everywhere.
+    # Tiles turn red on attention states (muted, no wifi, vpn off, low battery)
+    # and workspaces are square outline buttons.
     "xdg/waybar/style.css".text = ''
       * {
+        font-family: "UbuntuMono Nerd Font", "Noto Sans Mono", monospace;
+        font-size: 15px;
+
         border: none;
-        border-radius: 0;
+        border-radius: 4px;
         min-height: 0;
       }
 
       window#waybar {
-        background: #1e1e2e;
-        color: #cdd6f4;
+        background: #0a0a0a;
+        color: #a0a0a0;
       }
 
-      #workspaces button {
-        padding: 0 6px;
-        color: #6c7086;
+      /* ---- square tiles, one per module, with spaces in between ---- */
+      #network,
+      #custom-vpn,
+      #pulseaudio,
+      #battery,
+      #clock {
+        padding: 0 10px;
+        margin: 3px 3px;
+        background: #a6a6a6;
+        color: #1a1a1a;
       }
 
-      #workspaces button.focused {
-        color: #cdd6f4;
-      }
-
+      /* ---- attention states: the tile turns red ---- */
       #network.disabled,
-      #network.disconnected {
-        color: #f38ba8;
-      }
-
-      #custom-vpn.connected {
-        color: #a6e3a1;
+      #network.disconnected,
+      #custom-vpn.disconnected,
+      #pulseaudio.muted,
+      #battery.critical {
+        background: #d64530;
+        color: #1a1a1a;
       }
 
       #battery.warning {
-        color: #f9e2af;
+        background: #c9741a;
+        color: #1a1a1a;
       }
 
-      #battery.critical {
-        color: #f38ba8;
+      /* ---- workspaces: square outline buttons ---- */
+      #workspaces button {
+        padding: 0 8px;
+        border: 1px solid #3f3f3f;
+        margin: 0 4px 0 0;
+        background: #0a0a0a;
+        color: #a0a0a0;
+      }
+
+      #workspaces button.focused {
+        color: #1a1a1a;
+        background: #a6a6a6;
+      }
+
+      #workspaces button.urgent {
+        background: #d64530;
+        color: #1a1a1a;
+      }
+
+      /* Empty (persistent, unused) workspaces */
+      #workspaces button.persistent {
+        color: #5f5f5f;
       }
     '';
 
