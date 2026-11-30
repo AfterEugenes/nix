@@ -10,6 +10,7 @@
     ./users.nix
     ./waybar.nix
     ./nvim.nix
+    ./ssh.nix
 
     ./vpn
   ];
