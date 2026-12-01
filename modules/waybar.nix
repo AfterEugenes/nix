@@ -1,20 +1,27 @@
 # Waybar status bar for Sway.
-# Shows workspaces, window, tray, network, VPN status, audio, battery and clock.
+# Shows workspaces, window, tray, network, VPN status, audio, battery, a sleep
+# button and clock.
 # Interactive: click the network module for a Wi-Fi menu (connect/disconnect and
 # enable/disable the wifi radio), click the VPN module for a VPN menu (Mullvad
 # and the Ensimag OpenVPN service).
 #
-# Look: a dark bar where every right-side module is its own grey square tile
-# (a "button"), with spaces in between, and the workspaces are square outline
-# buttons. Attention states (muted, wifi off, vpn off, low battery) turn the
-# tile red. Inspired by https://github.com/GaetanLepage/nix-config
+# Look: a dark bar where every right-side module is its own dark grey square
+# tile (a "button") with white text, spaces in between, and the workspaces are
+# square outline buttons. Attention states (muted, wifi off, vpn off, low
+# battery) turn the tile red. Inspired by
+# https://github.com/GaetanLepage/nix-config
 # (modules/home/desktop/waybar).
 #
 # Exactly one bar runs: waybar is started as a systemd user service when the
 # sway session starts (programs.waybar.enable), and the stock sway
 # `bar { ... }` block (which would start a second, plain swaybar) is stripped
 # from /etc/sway/config below.
-{ config, lib, pkgs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 
 let
   mullvadCli = "${pkgs.mullvad}/bin/mullvad";
@@ -25,7 +32,13 @@ let
     # the Ensimag openvpn systemd service and the Mullvad tunnel.
     # Always reports a visible label: the tile must be there whether the
     # VPN is up or not (up: name, down: "off" on red).
-    export PATH=${lib.makeBinPath [ pkgs.networkmanager pkgs.systemd pkgs.mullvad ]}:''${PATH:+:$PATH}
+    export PATH=${
+      lib.makeBinPath [
+        pkgs.networkmanager
+        pkgs.systemd
+        pkgs.mullvad
+      ]
+    }:''${PATH:+:$PATH}
 
     vpn_name=""
     tooltip="No VPN connected"
@@ -77,7 +90,13 @@ let
     # Wi-Fi picker: click on the waybar network module.
     # Also offers enabling/disabling the wifi radio explicitly: a radio that is
     # off used to be indistinguishable from "no networks" in the bar.
-    export PATH=${lib.makeBinPath [ pkgs.networkmanager pkgs.wofi pkgs.libnotify ]}:''${PATH:+:$PATH}
+    export PATH=${
+      lib.makeBinPath [
+        pkgs.networkmanager
+        pkgs.wofi
+        pkgs.libnotify
+      ]
+    }:''${PATH:+:$PATH}
 
     entries=""
 
@@ -156,7 +175,15 @@ let
 
   vpnMenu = pkgs.writeShellScript "waybar-vpn-menu" ''
     # VPN connect/disconnect picker: click on the waybar VPN module.
-    export PATH=${lib.makeBinPath [ pkgs.networkmanager pkgs.systemd pkgs.wofi pkgs.libnotify pkgs.mullvad ]}:''${PATH:+:$PATH}
+    export PATH=${
+      lib.makeBinPath [
+        pkgs.networkmanager
+        pkgs.systemd
+        pkgs.wofi
+        pkgs.libnotify
+        pkgs.mullvad
+      ]
+    }:''${PATH:+:$PATH}
 
     entries=""
 
@@ -241,7 +268,10 @@ let
     position = "top";
     height = 32;
 
-    modules-left = [ "sway/workspaces" "sway/mode" ];
+    modules-left = [
+      "sway/workspaces"
+      "sway/mode"
+    ];
     modules-center = [ "sway/window" ];
     modules-right = [
       "tray"
@@ -249,6 +279,7 @@ let
       "custom/vpn"
       "pulseaudio"
       "battery"
+      "custom/sleep"
       "clock"
     ];
 
@@ -304,7 +335,11 @@ let
       format = "{icon}  {volume}";
       format-muted = "󰖁  muted";
       format-icons = {
-        default = [ "󰕿" "󰖀" "󰕾" ];
+        default = [
+          "󰕿"
+          "󰖀"
+          "󰕾"
+        ];
       };
       scroll-step = 5;
       on-click = "${pkgs.pulseaudio}/bin/pactl set-sink-mute @DEFAULT_SINK@ toggle";
@@ -317,7 +352,20 @@ let
       };
       format = "{icon}  {capacity}%";
       format-charging = "󰂄  {capacity}%";
-      format-icons = [ "󰁺" "󰁼" "󰁾" "󰂀" "󰁹" ];
+      format-icons = [
+        "󰁺"
+        "󰁼"
+        "󰁾"
+        "󰂀"
+        "󰁹"
+      ];
+    };
+
+    # Sleep button: click puts the computer to sleep (suspend to RAM).
+    "custom/sleep" = {
+      format = "󰒲  sleep";
+      tooltip-format = "Put the computer to sleep (suspend to RAM)";
+      on-click = "${pkgs.systemd}/bin/systemctl suspend";
     };
 
     clock = {
@@ -336,7 +384,11 @@ let
   # results in three bars on screen). Keep everything before that block and
   # re-add the config.d include that used to follow it.
   swayConfig =
-    builtins.head (builtins.split "bar[[:space:]]*[{]" (builtins.readFile "${config.programs.sway.package}/etc/sway/config"))
+    builtins.head (
+      builtins.split "bar[[:space:]]*[{]" (
+        builtins.readFile "${config.programs.sway.package}/etc/sway/config"
+      )
+    )
     + "\ninclude /etc/sway/config.d/*\n";
 in
 {
@@ -349,8 +401,8 @@ in
     "xdg/waybar/config".text = builtins.toJSON waybarConfig;
 
     # Square button-tile look (inspired by github.com/GaetanLepage/nix-config):
-    # a dark bar where every module is its own grey square tile, spaced apart
-    # from its neighbours. Nothing is pure white: grey on black everywhere.
+    # a dark bar where every module is its own dark grey (near-black) square
+    # tile with white text, spaced apart from its neighbours.
     # Tiles turn red on attention states (muted, no wifi, vpn off, low battery)
     # and workspaces are square outline buttons.
     "xdg/waybar/style.css".text = ''
@@ -365,7 +417,7 @@ in
 
       window#waybar {
         background: #0a0a0a;
-        color: #a0a0a0;
+        color: #ffffff;
       }
 
       /* ---- square tiles, one per module, with spaces in between ---- */
@@ -373,11 +425,12 @@ in
       #custom-vpn,
       #pulseaudio,
       #battery,
+      #custom-sleep,
       #clock {
         padding: 0 10px;
         margin: 3px 3px;
-        background: #a6a6a6;
-        color: #1a1a1a;
+        background: #2b2b2b;
+        color: #ffffff;
       }
 
       /* ---- attention states: the tile turns red ---- */
@@ -387,12 +440,12 @@ in
       #pulseaudio.muted,
       #battery.critical {
         background: #d64530;
-        color: #1a1a1a;
+        color: #ffffff;
       }
 
       #battery.warning {
         background: #c9741a;
-        color: #1a1a1a;
+        color: #ffffff;
       }
 
       /* ---- workspaces: square outline buttons ---- */
@@ -401,17 +454,18 @@ in
         border: 1px solid #3f3f3f;
         margin: 0 4px 0 0;
         background: #0a0a0a;
-        color: #a0a0a0;
+        color: #ffffff;
       }
 
       #workspaces button.focused {
-        color: #1a1a1a;
-        background: #a6a6a6;
+        color: #ffffff;
+        background: #2b2b2b;
+        border-color: #7a7a7a;
       }
 
       #workspaces button.urgent {
         background: #d64530;
-        color: #1a1a1a;
+        color: #ffffff;
       }
 
       /* Empty (persistent, unused) workspaces */

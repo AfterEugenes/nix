@@ -65,6 +65,13 @@
                                     nix = { 'nixfmt' },
                                     lua = { 'stylua' },
                                   },
+                                  formatters = {
+                                    -- nixfmt: bare stdin invocation is deprecated, it wants an explicit `-`
+                                    nixfmt = {
+                                      command = 'nixfmt',
+                                      args = { '-' },
+                                    },
+                                  },
                                   format_on_save = {
                                     timeout_ms = 500,
                                     lsp_format = 'fallback',
@@ -82,6 +89,17 @@
                                   end,
                                 })
 
+                                -- nil prompts "Some flake inputs are not available. Fetch them now?"
+                                -- on every flake.nix; auto-fetch them instead of asking.
+                                vim.lsp.config('nil_ls', {
+                                  settings = {
+                                    ['nil'] = {
+                                      flake = {
+                                        autoArchive = true,
+                                      },
+                                    },
+                                  },
+                                })
                                 vim.lsp.enable('nil_ls')
                                 vim.api.nvim_create_autocmd('FileType', {
                                   pattern = {'lua', 'nix', 'bash', 'markdown'},

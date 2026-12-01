@@ -1,16 +1,23 @@
 {
   imports = [
-    ./boot.nix
+    # pc specific
     ./locale.nix
-    ./networking.nix
-    ./desktop.nix
+    ./boot.nix
     ./audio.nix
-    ./printing.nix
-    ./packages.nix
+
+    # common configs for utilities
+    ./networking.nix
     ./users.nix
-    ./waybar.nix
-    ./nvim.nix
+    ./desktop.nix
+    ./printing.nix
     ./ssh.nix
+    ./waybar.nix
+
+    # packages and apps
+    ./nvim.nix
+    ./common-packages.nix
+    ./burpsuite
+    ./pentesting-packages.nix
 
     ./vpn
   ];
