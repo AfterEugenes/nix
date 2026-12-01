@@ -91,11 +91,15 @@
 
                                 -- nil prompts "Some flake inputs are not available. Fetch them now?"
                                 -- on every flake.nix; auto-fetch them instead of asking.
+                                -- NOTE: the key is nil.nix.flake.autoArchive (not nil.flake.*):
+                                -- nil's settings schema is nix/binary, nix/flake/autoArchive, ...
                                 vim.lsp.config('nil_ls', {
                                   settings = {
                                     ['nil'] = {
-                                      flake = {
-                                        autoArchive = true,
+                                      nix = {
+                                        flake = {
+                                          autoArchive = true,
+                                        },
                                       },
                                     },
                                   },

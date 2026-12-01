@@ -2,17 +2,13 @@
   imports = [
     # pc specific
     ./locale.nix
-    ./boot.nix
-    ./audio.nix
 
     # common configs for utilities
-    ./networking.nix
+    ./utilities.nix
     ./users.nix
     ./desktop.nix
-    ./printing.nix
     ./ssh.nix
     ./waybar.nix
-    ./notifications.nix
 
     # packages and apps
     ./nvim.nix

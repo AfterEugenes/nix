@@ -2,8 +2,16 @@
 
 {
   # Enable the KDE Plasma Display Manager.
-  services.displayManager.sddm.enable = true;
-  services.displayManager.sddm.wayland.enable = true;
+  # services.displayManager.sddm.enable = true;
+  # services.displayManager.sddm.wayland.enable = true;
+  services.greetd = {
+    enable = true;
+    settings = {
+      default_session = {
+        command = "${pkgs.sway}/bin/sway"
+      }
+    }
+  }
 
   # Enable Sway.
   services.gnome.gnome-keyring.enable = true;
