@@ -6,15 +6,17 @@
     pi.url = "github:lukasl-dev/pi.nix";
   };
 
-  outputs = { nixpkgs, pi, ... }:
+  outputs =
+    { nixpkgs, pi, ... }:
     let
       system = "x86_64-linux"; # Use "aarch64-linux" on ARM Linux.
-    in {
+    in
+    {
       nixosConfigurations.nixos = nixpkgs.lib.nixosSystem {
         inherit system;
 
         modules = [
-          ./hosts/nixos
+          ./hosts/thinkpad
           pi.nixosModules.default
         ];
       };

@@ -1,6 +1,7 @@
 # Waybar status bar for Sway.
-# Shows workspaces, window, tray, network, VPN status, audio, battery, a sleep
-# button and clock.
+# Left side: workspaces (plus the next free one), CPU speed, bandwidth, disk
+# space and power draw. Center: the focused window. Right side: tray, network
+# status, VPN, audio, battery level, a lock button, the date and the time.
 # Interactive: click the network module for a Wi-Fi menu (connect/disconnect and
 # enable/disable the wifi radio), click the VPN module for a VPN menu (Mullvad
 # and the Ensimag OpenVPN service).
@@ -263,6 +264,36 @@ let
     esac
   '';
 
+  nextWorkspace = pkgs.writeShellScript "waybar-next-workspace" ''
+    # Companion to sway/workspaces: shows the number of the next unused
+    # workspace (highest numeric one in use + 1) and opens it on click. Waybar
+    # can only show "existing" or "all persistent" workspaces, so the single
+    # "+1" placeholder lives here. Cost: one swaymsg + jq query per interval.
+    export PATH=${
+      lib.makeBinPath [
+        pkgs.sway
+        pkgs.jq
+        pkgs.procps
+      ]
+    }:''${PATH:+:$PATH}
+
+    next="$(swaymsg -t get_workspaces | jq '([.[].num | select(. > 0)] | max // 0) + 1')"
+
+    case "''${1:-show}" in
+      open)
+        swaymsg "workspace number $next" >/dev/null
+        # Refresh this chip right away instead of waiting for the interval.
+        # The bar runs as `.waybar-wrapped` (NixOS wrapper script), so match
+        # that too: a plain `pkill -x waybar` would silently miss it.
+        pkill -RTMIN+8 -x waybar 2>/dev/null || true
+        pkill -RTMIN+8 -x .waybar-wrapped 2>/dev/null || true
+        ;;
+      *)
+        printf '{"text": "%s", "tooltip": "Open workspace %s"}\n' "$next" "$next"
+        ;;
+    esac
+  '';
+
   waybarConfig = {
     layer = "top";
     position = "top";
@@ -270,7 +301,12 @@ let
 
     modules-left = [
       "sway/workspaces"
+      "custom/next-workspace"
       "sway/mode"
+      "cpu"
+      "network#speed"
+      "disk"
+      "battery#power"
     ];
     modules-center = [ "sway/window" ];
     modules-right = [
@@ -279,29 +315,37 @@ let
       "custom/vpn"
       "pulseaudio"
       "battery"
-      "custom/sleep"
+      "custom/lock"
+      "clock#date"
       "clock"
     ];
 
+    # Only the workspaces actually in use are shown (no persistent 1-10 row);
+    # the custom/next-workspace chip next to them is the "next free" button.
     "sway/workspaces" = {
       disable-scroll = true;
-      # Always show workspaces 1-10 as a row of square buttons.
-      persistent-workspaces = {
-        "1" = [ ];
-        "2" = [ ];
-        "3" = [ ];
-        "4" = [ ];
-        "5" = [ ];
-        "6" = [ ];
-        "7" = [ ];
-        "8" = [ ];
-        "9" = [ ];
-        "10" = [ ];
-      };
+    };
+
+    # The next unused workspace (highest in use + 1); clicking opens it.
+    "custom/next-workspace" = {
+      exec = "${nextWorkspace}";
+      interval = 2;
+      signal = 8;
+      return-type = "json";
+      format = "{text}";
+      on-click = "${nextWorkspace} open";
     };
 
     "sway/window" = {
       max-length = 60;
+    };
+
+    # CPU speed: average core frequency in GHz (waybar reads the cpufreq sysfs
+    # files each interval; no processes spawned, no scanning).
+    cpu = {
+      interval = 5;
+      format = "󰻠  {avg_frequency:.2f} GHz";
+      tooltip-format = "CPU usage: {usage}%";
     };
 
     # Clicking opens the Wi-Fi menu (right-click does the same: no hidden
@@ -318,6 +362,18 @@ let
       tooltip-format-disabled = "Wi-Fi radio is off\nclick: Wi-Fi menu to turn it back on";
       on-click = "${wifiMenu}";
       on-click-right = "${wifiMenu}";
+    };
+
+    # Bandwidth only (down/up speed): split out of the network tile and placed
+    # on the left. Reads the same interface counters, so no extra cost.
+    "network#speed" = {
+      interval = 2;
+      format = "󰇚 {bandwidthDownBytes} 󰕒 {bandwidthUpBytes}";
+      format-wifi = "󰇚 {bandwidthDownBytes} 󰕒 {bandwidthUpBytes}";
+      format-ethernet = "󰇚 {bandwidthDownBytes} 󰕒 {bandwidthUpBytes}";
+      format-disconnected = "󰇚 0 B/s 󰕒 0 B/s";
+      format-disabled = "󰇚 0 B/s 󰕒 0 B/s";
+      tooltip = false;
     };
 
     # VPN indicator: always visible as a tile. Shows the connection name when
@@ -361,16 +417,42 @@ let
       ];
     };
 
-    # Sleep button: click puts the computer to sleep (suspend to RAM).
-    "custom/sleep" = {
-      format = "󰒲  sleep";
-      tooltip-format = "Put the computer to sleep (suspend to RAM)";
-      on-click = "${pkgs.systemd}/bin/systemctl suspend";
+    # Power draw only (watts): split out of the battery tile and placed on the
+    # left. Reads the same power_supply files, so no extra cost.
+    "battery#power" = {
+      format = "󰉁  {power:.1f} W";
+      format-charging = "󰉁  {power:.1f} W";
+      format-plugged = "󰉁  {power:.1f} W";
+      format-full = "󰉁  {power:.1f} W";
+      tooltip = false;
+    };
+
+    # Disk space on the root filesystem. Waybar reads the filesystem counters
+    # with statvfs (the single call `df` uses), so nothing is ever scanned.
+    disk = {
+      interval = 60;
+      path = "/";
+      format = "󰋊  {free} free";
+      tooltip-format = "{used} used out of {total} on {path} ({percentage_used}%)";
+    };
+
+    # Lock button: click locks the screen with swaylock (dark screen, forks
+    # into the background once locked).
+    "custom/lock" = {
+      format = "󰌾  lock";
+      tooltip-format = "Lock the screen";
+      on-click = "${pkgs.swaylock}/bin/swaylock -f -c 0a0a0a";
+    };
+
+    # Date chip; its tooltip shows a full month calendar.
+    "clock#date" = {
+      format = "󰃭  {:%a %d %b}";
+      tooltip-format = "<big>{:%A %d %B %Y}</big>\n<tt><small>{calendar}</small></tt>";
     };
 
     clock = {
       format = "󰥔  {:%H:%M}";
-      tooltip-format = "<big>{:%A %d %B %Y}</big>";
+      tooltip-format = "<big>{:%A %d %B %Y}</big>\n<tt><small>{calendar}</small></tt>";
     };
 
     tray = {
@@ -421,12 +503,17 @@ in
       }
 
       /* ---- square tiles, one per module, with spaces in between ---- */
+      #cpu,
       #network,
+      #network.speed,
       #custom-vpn,
       #pulseaudio,
       #battery,
-      #custom-sleep,
-      #clock {
+      #battery.power,
+      #disk,
+      #custom-lock,
+      #clock,
+      #clock.date {
         padding: 0 10px;
         margin: 3px 3px;
         background: #2b2b2b;
@@ -449,7 +536,8 @@ in
       }
 
       /* ---- workspaces: square outline buttons ---- */
-      #workspaces button {
+      #workspaces button,
+      #custom-next-workspace {
         padding: 0 8px;
         border: 1px solid #3f3f3f;
         margin: 0 4px 0 0;

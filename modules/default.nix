@@ -12,6 +12,7 @@
     ./printing.nix
     ./ssh.nix
     ./waybar.nix
+    ./notifications.nix
 
     # packages and apps
     ./nvim.nix

@@ -10,6 +10,8 @@
     firefox
     thunderbird
     alacritty
+    kdePackages.dolphin
+    kdePackages.qtsvg # dolphin svg icons
 
     # chat & privacy apps
     discord
@@ -23,4 +25,5 @@
 
   # Pi coding agent
   programs.pi.coding-agent.enable = true;
+
 }
