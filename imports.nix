@@ -1,8 +1,5 @@
 {
   imports = [
-    # pc specific
-    ./locale.nix
-
     # common configs for utilities
     ./utilities.nix
     ./users.nix
