@@ -1,0 +1,5 @@
+{
+  imports = [
+    ./social-packages.nix
+  ];
+}

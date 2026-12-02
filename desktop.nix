@@ -22,6 +22,8 @@ let
 in
 
 {
+  environment.systemPackages.pkgs.mako.enable = true; # Notification utility.
+
   # Enable the KDE Plasma Display Manager.
   # services.displayManager.sddm.enable = true;
   # services.displayManager.sddm.wayland.enable = true;

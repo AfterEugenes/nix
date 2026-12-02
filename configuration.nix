@@ -1,5 +1,10 @@
+{ pkgs, ... }:
+
 {
   imports = [
+    # PC related
+    ./hosts/thinkpad
+
     # common configs for utilities
     ./utilities.nix
     ./users.nix
@@ -7,9 +12,14 @@
     ./waybar.nix
 
     # packages and apps
-    ./nvim.nix
-    ./common-packages.nix
+    ./minimal-packages.nix
+
+    # folders
+    ./code
     ./cysec
+    ./office
+    ./social
+    ./games
 
     # all vpn configurations
     ./vpn
@@ -17,4 +27,5 @@
 
   # Allow unfree packages
   nixpkgs.config.allowUnfree = true;
+
 }
