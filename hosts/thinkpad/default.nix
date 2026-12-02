@@ -4,8 +4,6 @@
   imports = [
     ./hardware-configuration.nix
     ./sound.nix
-
-    ../../modules
   ];
 
   networking.hostName = "nixos";

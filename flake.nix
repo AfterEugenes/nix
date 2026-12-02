@@ -17,6 +17,7 @@
 
         modules = [
           ./hosts/thinkpad
+          ./imports.nix
           pi.nixosModules.default
         ];
       };

@@ -7,15 +7,14 @@
     ./utilities.nix
     ./users.nix
     ./desktop.nix
-    ./ssh.nix
     ./waybar.nix
 
     # packages and apps
     ./nvim.nix
     ./common-packages.nix
-    ./burpsuite
-    ./pentesting-packages.nix
+    ./cysec
 
+    # all vpn configurations
     ./vpn
   ];
 

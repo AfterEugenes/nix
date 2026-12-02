@@ -1,0 +1,5 @@
+{
+  import = [
+    ./pentesting-packages.nix
+  ];
+}

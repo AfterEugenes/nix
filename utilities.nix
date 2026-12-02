@@ -7,6 +7,24 @@ let
   '';
 in
 {
+  # Set your time zone.
+  time.timeZone = "Europe/Paris";
+
+  # Select internationalisation properties.
+  i18n.defaultLocale = "en_US.UTF-8";
+
+  i18n.extraLocaleSettings = {
+    LC_ADDRESS = "fr_FR.UTF-8";
+    LC_IDENTIFICATION = "fr_FR.UTF-8";
+    LC_MEASUREMENT = "fr_FR.UTF-8";
+    LC_MONETARY = "fr_FR.UTF-8";
+    LC_NAME = "fr_FR.UTF-8";
+    LC_NUMERIC = "fr_FR.UTF-8";
+    LC_PAPER = "fr_FR.UTF-8";
+    LC_TELEPHONE = "fr_FR.UTF-8";
+    LC_TIME = "fr_FR.UTF-8";
+  };
+
   # Use the systemd-boot EFI boot loader.
   boot.loader.systemd-boot.enable = true;
   boot.loader.efi.canTouchEfiVariables = true;
@@ -43,16 +61,17 @@ in
   # Enable networking
   networking.networkmanager.enable = true;
 
-  # DNS: keep the resolvconf-based setup (NetworkManager -> /etc/resolv.conf).
-  # services.mullvad-vpn enables systemd-resolved by default, which makes NixOS
-  # drop resolvconf; that breaks the Ensimag VPN's `update-resolv-conf` DNS hook
-  # (and the VPN would connect without working name resolution). Mullvad works
-  # fine through resolvconf as well.
+  # DNS
   services.resolved.enable = false;
   networking.resolvconf.enable = true;
 
-  # Mullvad VPN (daemon + GUI app)
-  # Notification daemon (mako).
+  # `git push` to GitHub over SSH.
+  programs.ssh.hosts."github.com" = {
+    order = 100;
+    User = "git";
+    IdentityFile = "/home/fihnn/.ssh/id_ed25519_git";
+    IdentitiesOnly = true;
+  };
 
   # Mako
   systemd.user.tmpfiles = {
