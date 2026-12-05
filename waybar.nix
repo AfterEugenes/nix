@@ -1,7 +1,8 @@
 # Waybar status bar for Sway.
-# Left side: workspaces (plus the next free one), CPU speed, bandwidth, disk
-# space and power draw. Center: the focused window. Right side: tray, network
-# status, VPN, audio, battery level, a lock button, the date and the time.
+# Left side: media player, workspaces (plus the next free one), disk space and
+# power draw (details on hover). Center: the focused window. Right side: tray,
+# network status (speeds on hover), VPN, audio, battery level, a lock button,
+# the date and the time.
 # Interactive: click the network module for a Wi-Fi menu (connect/disconnect and
 # enable/disable the wifi radio), click the VPN module for a VPN menu (Mullvad
 # and the Ensimag OpenVPN service).
@@ -294,19 +295,171 @@ let
     esac
   '';
 
+  powerInfo = pkgs.writeShellScript "waybar-power-info" ''
+    # Wattage tile with details on hover: watts on the tile, and the tooltip
+    # shows the power-consumption numbers (draw, voltage, battery energy and
+    # time left) with the CPU speed under them (the old cpu tile now lives
+    # here). A handful of /sys reads per interval: the same power_supply files
+    # the battery module reads plus the cpufreq files the cpu module read.
+    # On AC with a full battery the gauge reports 0, so the tile falls back to
+    # the RAPL platform counter - a real measurement of what the machine draws.
+    export PATH=${
+      lib.makeBinPath [
+        pkgs.coreutils
+      ]
+    }:''${PATH:+:$PATH}
+
+    bat=/sys/class/power_supply/BAT0
+    power=$(cat "$bat/power_now" 2>/dev/null || echo 0)     # µW
+    voltage=$(cat "$bat/voltage_now" 2>/dev/null || echo 0) # µV
+    energy=$(cat "$bat/energy_now" 2>/dev/null || echo 0)   # µWh
+    capacity=$(cat "$bat/capacity" 2>/dev/null || echo 0)
+    status=$(cat "$bat/status" 2>/dev/null || echo Unknown)
+
+    # W / V / Wh with one decimal: round to tenth units first, then split.
+    w10=$(((power + 50000) / 100000))
+    watts="$((w10 / 10)).$((w10 % 10))"
+    v10=$(((voltage + 50000) / 100000))
+    volt="$((v10 / 10)).$((v10 % 10))"
+    e10=$(((energy + 50000) / 100000))
+    wh="$((e10 / 10)).$((e10 % 10))"
+
+    case "$status" in
+      Discharging)
+        time=""
+        if [ "$power" -gt 0 ]; then
+          mins=$((energy * 60 / power))
+          time=" ($((mins / 60))h $((mins % 60))m left)"
+        fi
+        batt="$capacity% - $wh Wh$time"
+        ;;
+      Charging)
+        time=""
+        full=$(cat "$bat/energy_full" 2>/dev/null || echo 0)
+        if [ "$power" -gt 0 ] && [ "$full" -gt "$energy" ]; then
+          mins=$(((full - energy) * 60 / power))
+          time=" ($((mins / 60))h $((mins % 60))m to full)"
+        fi
+        batt="$capacity% - charging$time"
+        ;;
+      Full | "Not charging")
+        batt="$capacity% - full (on AC)"
+        ;;
+      *)
+        batt="$capacity% - $wh Wh"
+        ;;
+    esac
+
+    # Average core frequency in GHz (same number the old cpu tile showed).
+    sum=0
+    n=0
+    for f in /sys/devices/system/cpu/cpu[0-9]*/cpufreq/scaling_cur_freq; do
+      [ -r "$f" ] || continue
+      sum=$((sum + $(cat "$f")))
+      n=$((n + 1))
+    done
+    ghz="0.00"
+    if [ "$n" -gt 0 ]; then
+      avg=$((sum / n)) # kHz
+      ghz="$((avg / 1000000)).$(printf '%02d' $(((avg / 10000) % 100)))"
+    fi
+
+    # RAPL energy counters (made readable by the tmpfiles rule in this
+    # module): consumed energy in µJ per domain. The difference between two
+    # samples gives real watts even on AC. psys = the whole platform (CPU +
+    # GPU + memory controller), package = the CPU alone. The counters wrap
+    # every now and then (small range), so a wrapped delta is corrected with
+    # max_energy_range_uj.
+    now=$(date +%s)
+    rapl_state="''${XDG_RUNTIME_DIR:-/tmp}/waybar-power-rapl.state"
+    pkg_e=""
+    pkg_max=""
+    psys_e=""
+    psys_max=""
+    for d in /sys/class/powercap/intel-rapl*/; do
+      [ -r "$d/energy_uj" ] || continue
+      e=$(cat "$d/energy_uj" 2>/dev/null)
+      m=$(cat "$d/max_energy_range_uj" 2>/dev/null || echo 0)
+      case "$(cat "$d/name" 2>/dev/null)" in
+        psys)
+          psys_e="$e"
+          psys_max="$m"
+          ;;
+        package*)
+          pkg_e="$e"
+          pkg_max="$m"
+          ;;
+      esac
+    done
+
+    # Tenth-watts from one domain: (current, previous, wrap max). Prints
+    # nothing when the data is missing (first run, or RAPL not readable).
+    tenth_w() {
+      if [ -n "$1" ] && [ -n "$2" ] && [ "$rapl_dt" -gt 0 ]; then
+        delta=$(($1 - $2))
+        if [ "$delta" -lt 0 ]; then
+          delta=$((delta + $3))
+        fi
+        if [ "$delta" -ge 0 ]; then
+          # µJ/s = µW; tenth-watts = µW / 1e5.
+          echo "$((delta / rapl_dt / 100000))"
+        fi
+      fi
+    }
+
+    rapl_dt=0
+    prev_rapl="$(cat "$rapl_state" 2>/dev/null)"
+    if [ -n "$prev_rapl" ]; then
+      prev_pkg="''${prev_rapl%% *}"
+      rest="''${prev_rapl#* }"
+      prev_psys="''${rest%% *}"
+      prev_t="''${rest##* }"
+      rapl_dt=$((now - prev_t))
+    fi
+    printf '%s %s %s\n' "$pkg_e" "$psys_e" "$now" > "$rapl_state"
+    pkg_w10="$(tenth_w "$pkg_e" "$prev_pkg" "$pkg_max")"
+    psys_w10="$(tenth_w "$psys_e" "$prev_psys" "$psys_max")"
+
+    # Same thresholds the battery tile uses: 30% orange, 15% red.
+    if [ "$capacity" -lt 15 ]; then
+      class="critical"
+    elif [ "$capacity" -lt 30 ]; then
+      class="warning"
+    else
+      class=""
+    fi
+
+    # On AC with a full battery the gauge has nothing to measure (power_now =
+    # 0): use the RAPL platform measurement for the tile there instead.
+    if [ "$power" -eq 0 ] && [ -n "$psys_w10" ]; then
+      w10=$psys_w10
+      watts="$((w10 / 10)).$((w10 % 10))"
+    fi
+
+    tips="Power draw: $watts W"
+    if [ -n "$pkg_w10" ]; then
+      tips="$tips\\nCPU package: $((pkg_w10 / 10)).$((pkg_w10 % 10)) W"
+    fi
+    if [ -n "$psys_w10" ]; then
+      tips="$tips\\nPlatform: $((psys_w10 / 10)).$((psys_w10 % 10)) W"
+    fi
+    tips="$tips\\nVoltage: $volt V\\nBattery: $batt\\nCPU speed: $ghz GHz"
+
+    printf '{"text": "󰉁  %s W", "tooltip": "%s", "class": "%s"}\n' "$watts" "$tips" "$class"
+  '';
+
   waybarConfig = {
     layer = "top";
     position = "top";
     height = 32;
 
     modules-left = [
+      "mpris"
       "sway/workspaces"
       "custom/next-workspace"
       "sway/mode"
-      "cpu"
-      "network#speed"
       "disk"
-      "battery#power"
+      "custom/power"
     ];
     modules-center = [ "sway/window" ];
     modules-right = [
@@ -340,14 +493,6 @@ let
       max-length = 60;
     };
 
-    # CPU speed: average core frequency in GHz (waybar reads the cpufreq sysfs
-    # files each interval; no processes spawned, no scanning).
-    cpu = {
-      interval = 5;
-      format = "󰻠  {avg_frequency:.2f} GHz";
-      tooltip-format = "CPU usage: {usage}%";
-    };
-
     # Clicking opens the Wi-Fi menu (right-click does the same: no hidden
     # radio toggle that can silently switch wifi off).
     network = {
@@ -356,24 +501,12 @@ let
       format-disconnected = "󰤭  no network";
       format-disabled = "󰤮  wifi off";
       format = "󰤭  no network";
-      tooltip-format-wifi = "{essid} ({signalStrength}%)\nclick: Wi-Fi menu";
-      tooltip-format-ethernet = "{ifname}: {ipaddr}\nclick: Wi-Fi menu";
+      tooltip-format-wifi = "{essid} ({signalStrength}%)\n󰇚 {bandwidthDownBytes:i}  󰕒 {bandwidthUpBytes:i}\nclick: Wi-Fi menu";
+      tooltip-format-ethernet = "{ifname}: {ipaddr}\n󰇚 {bandwidthDownBytes:i}  󰕒 {bandwidthUpBytes:i}\nclick: Wi-Fi menu";
       tooltip-format-disconnected = "Not connected\nclick: Wi-Fi menu";
       tooltip-format-disabled = "Wi-Fi radio is off\nclick: Wi-Fi menu to turn it back on";
       on-click = "${wifiMenu}";
       on-click-right = "${wifiMenu}";
-    };
-
-    # Bandwidth only (down/up speed): split out of the network tile and placed
-    # on the left. Reads the same interface counters, so no extra cost.
-    "network#speed" = {
-      interval = 2;
-      format = "󰇚 {bandwidthDownBytes} 󰕒 {bandwidthUpBytes}";
-      format-wifi = "󰇚 {bandwidthDownBytes} 󰕒 {bandwidthUpBytes}";
-      format-ethernet = "󰇚 {bandwidthDownBytes} 󰕒 {bandwidthUpBytes}";
-      format-disconnected = "󰇚 0 B/s 󰕒 0 B/s";
-      format-disabled = "󰇚 0 B/s 󰕒 0 B/s";
-      tooltip = false;
     };
 
     # VPN indicator: always visible as a tile. Shows the connection name when
@@ -417,14 +550,36 @@ let
       ];
     };
 
-    # Power draw only (watts): split out of the battery tile and placed on the
-    # left. Reads the same power_supply files, so no extra cost.
-    "battery#power" = {
-      format = "󰉁  {power:.1f} W";
-      format-charging = "󰉁  {power:.1f} W";
-      format-plugged = "󰉁  {power:.1f} W";
-      format-full = "󰉁  {power:.1f} W";
-      tooltip = false;
+    # Power draw (watts) on the tile; hovering shows the power-consumption
+    # details with the CPU speed under them (see the powerInfo script). Also
+    # turns orange/red on low battery like the battery tile does.
+    "custom/power" = {
+      exec = "${powerInfo}";
+      interval = 2;
+      return-type = "json";
+      format = "{text}";
+    };
+
+    # Media player control (MPRIS) at the far left, before the workspaces:
+    # shows what is
+    # playing and hides itself when no player is active. Left click:
+    # play/pause, middle click: previous track, right click: next track (the
+    # module defaults, no extra wiring needed).
+    # interval is essential: with the default 0 the module only reacts to
+    # player events, so the title freezes on the first track and the playtime
+    # ([{position}/{length}] in the hover text) never moves - MPRIS never emits
+    # position updates, they must be polled. 1s keeps both live.
+    mpris = {
+      interval = 1;
+      format = "{player_icon} {title} - {artist}";
+      format-paused = "{status_icon} {title} - {artist}";
+      player-icons = {
+        default = "󰐊";
+      };
+      status-icons = {
+        paused = "󰏤";
+      };
+      title-len = 30;
     };
 
     # Disk space on the root filesystem. Waybar reads the filesystem counters
@@ -432,7 +587,7 @@ let
     disk = {
       interval = 60;
       path = "/";
-      format = "󰋊  {free} free";
+      format = "󰋊  {free}";
       tooltip-format = "{used} used out of {total} on {path} ({percentage_used}%)";
     };
 
@@ -479,6 +634,14 @@ in
   # The bar icons need a Nerd Font.
   fonts.packages = [ pkgs.nerd-fonts.ubuntu-mono ];
 
+  # RAPL energy counters are root-only by default (0400). The wattage tile
+  # measures real power draw from them when the battery gauge has nothing to
+  # report (on AC). Widening the mode is harmless - the files only contain
+  # energy numbers. systemd-tmpfiles supports the glob.
+  systemd.tmpfiles.rules = [
+    "z /sys/class/powercap/intel-rapl*/energy_uj 0444 root root"
+  ];
+
   environment.etc = {
     "xdg/waybar/config".text = builtins.toJSON waybarConfig;
 
@@ -503,13 +666,12 @@ in
       }
 
       /* ---- square tiles, one per module, with spaces in between ---- */
-      #cpu,
       #network,
-      #network.speed,
       #custom-vpn,
       #pulseaudio,
       #battery,
-      #battery.power,
+      #custom-power,
+      #mpris,
       #disk,
       #custom-lock,
       #clock,
@@ -525,12 +687,14 @@ in
       #network.disconnected,
       #custom-vpn.disconnected,
       #pulseaudio.muted,
-      #battery.critical {
+      #battery.critical,
+      #custom-power.critical {
         background: #d64530;
         color: #ffffff;
       }
 
-      #battery.warning {
+      #battery.warning,
+      #custom-power.warning {
         background: #c9741a;
         color: #ffffff;
       }

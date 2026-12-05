@@ -1,6 +1,6 @@
 {
   imports = [
-    ./pi.nix
     ./nvim.nix
+    ./terminal-packages.nix
   ];
 }
