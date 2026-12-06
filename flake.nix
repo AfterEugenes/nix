@@ -3,10 +3,15 @@
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+
+    home-manager = {
+      url = "github:nix-community/home-manager/release-26.11";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs =
-    { nixpkgs, ... }:
+    { nixpkgs, home-manager, ... }:
     let
       system = "x86_64-linux"; # Use "aarch64-linux" on ARM Linux.
     in
@@ -36,6 +41,13 @@
 
           # all vpn configurations
           ./vpn
+
+          home-manager.nixosModules.default
+          {
+            home-manager.useGlobalPkgs = true;
+            home-manager.useUserPackages = true;
+            home-manager.users.fihnn = import ./home.nix;
+          }
 
           # Allow unfree packages
           { nixpkgs.config.allowUnfree = true; }

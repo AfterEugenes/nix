@@ -10,7 +10,7 @@
     git
     firefox
     alacritty
-    wl-clipboard # Copy/Paste functionality.
+    wl-clipboard
   ];
 
 }

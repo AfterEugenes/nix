@@ -62,6 +62,19 @@ in
     input * xkb_layout "fr"
   '';
 
+  # Screenshot key. The stock sway config binds Print to bare `grim`, which
+  # always writes grim's own default ~/Pictures/<date>_grim.png - it ignores
+  # Flameshot's settings completely (grim has no config file at all). Take the
+  # binding over (sway's config.d is included at the end of the stock config,
+  # and unbindsym drops the stock binding): `flameshot full` keeps the same
+  # instant full-screen capture, but saves through the Flameshot config managed
+  # in home.nix (savePath + savePathFixed -> /Persistent/Pictures/Screenshots).
+  # Prefer interactive region selection? Use `flameshot gui` instead.
+  environment.etc."sway/config.d/screenshot.conf".text = ''
+    unbindsym Print
+    bindsym Print exec flameshot full
+  '';
+
   # Applies the same keyboard layout to your TTY text consoles
   console.useXkbConfig = true;
 }
