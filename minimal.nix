@@ -5,7 +5,7 @@
   # You can use https://search.nixos.org/ to find more packages (and options).
   environment.systemPackages = with pkgs; [
     # minimal
-    vim
+    neovim
     wget
     git
     firefox
@@ -13,4 +13,13 @@
     wl-clipboard
   ];
 
+  # Allow unfree packages
+  nixpkgs.config.allowUnfree = true;
+
+  home-manager.useGlobalPkgs = true;
+  home-manager.useUserPackages = true;
+  home-manager.users.fihnn = import ./home/fihnn;
+
+  # make neovim default editor
+  programs.neovim.defaultEditor = true;
 }

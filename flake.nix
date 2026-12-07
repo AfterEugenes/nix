@@ -14,45 +14,52 @@
     { nixpkgs, home-manager, ... }:
     let
       system = "x86_64-linux"; # Use "aarch64-linux" on ARM Linux.
+
+      commonModules = [
+        home-manager.nixosModules.default
+        # common configs for utilities
+        ./utilities.nix
+        ./users.nix
+        ./desktop.nix
+        ./waybar.nix
+        ./minimal.nix
+      ];
+
+      mkConfig =
+        profileModules:
+        nixpkgs.lib.nixosSystem {
+          inherit system;
+          modules = commonModules ++ profileModules;
+        };
     in
     {
-      nixosConfigurations.nixos = nixpkgs.lib.nixosSystem {
-        inherit system;
-
-        modules = [
-          # PC related
+      nixosConfigurations = {
+        thinkpad = mkConfig [
+          # hardware configuration
           ./hosts/thinkpad
 
-          # common configs for utilities
-          ./utilities.nix
-          ./users.nix
-          ./desktop.nix
-          ./waybar.nix
-
-          # packages and apps
-          ./minimal-packages.nix
-
-          # folders
+          # code and work
           ./terminal
           ./cysec
           ./office
+
+          # other
+          ./social
+          ./vpn
+        ];
+
+        tower = mkConfig [
+          # temporary until hardware is here
+          ./hosts/thinkpad
+
+          #code and work
+          ./terminal
+          ./office
+
+          #other
           ./social
           ./games
-
-          # all vpn configurations
           ./vpn
-
-          home-manager.nixosModules.default
-          {
-            home-manager.useGlobalPkgs = true;
-            home-manager.useUserPackages = true;
-
-            home-manager.users.fihnn = import ./home/fihnn;
-
-          }
-
-          # Allow unfree packages
-          { nixpkgs.config.allowUnfree = true; }
         ];
       };
     };
