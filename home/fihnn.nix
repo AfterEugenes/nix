@@ -6,8 +6,8 @@
   programs.neovim.enable = lib.mkDefault true;
 
   imports = [
-    ./nvim.nix
-    ./flameshot.nix
+    ./fihnn/nvim.nix
+    ./fihnn/flameshot.nix
   ];
 
 }
