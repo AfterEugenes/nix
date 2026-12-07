@@ -1,7 +1,7 @@
 # Waybar status bar for Sway.
 # Left side: media player, workspaces (plus the next free one), disk space and
 # power draw (details on hover). Center: the focused window. Right side: tray,
-# network status (speeds on hover), VPN, audio, battery level,
+# network status (speeds on hover), VPN, audio, brightness, battery level,
 # the date and the time.
 # Interactive: click the network module for a Wi-Fi menu (connect/disconnect and
 # enable/disable the wifi radio), click the VPN module for a VPN menu (Mullvad
@@ -686,6 +686,7 @@ let
       "custom/wifi"
       "custom/vpn"
       "pulseaudio"
+      "backlight"
       "battery"
       "clock"
     ];
@@ -746,6 +747,20 @@ let
       };
       scroll-step = 5;
       on-click = "${pkgs.pulseaudio}/bin/pactl set-sink-mute @DEFAULT_SINK@ toggle";
+    };
+
+    # Screen brightness tile: scroll to change it in 5% steps (same gesture as
+    # the volume tile next to it). Writable thanks to the udev uaccess rule
+    # below - without it the sysfs brightness file is root-only.
+    backlight = {
+      format = "{icon}  {percent}%";
+      format-icons = [
+        "󰃞"
+        "󰃟"
+        "󰃠"
+      ];
+      scroll-step = 5;
+      tooltip-format = "Screen brightness: {percent}% (scroll to adjust)";
     };
 
     battery = {
@@ -843,6 +858,14 @@ in
     "z /sys/class/powercap/intel-rapl*/energy_uj 0444 root root"
   ];
 
+  # The waybar brightness tile (and `brightnessctl`, used by the sway
+  # brightness keys) write /sys/class/backlight/*/brightness, which is
+  # root-only by default. Tag it for uaccess so the logged-in seat user gets
+  # read/write access - same mechanism udev uses for sound and input devices.
+  services.udev.extraRules = ''
+    ACTION=="add", SUBSYSTEM=="backlight", TAG+="uaccess"
+  '';
+
   environment.etc = {
     "xdg/waybar/config".text = builtins.toJSON waybarConfig;
 
@@ -870,6 +893,7 @@ in
       #custom-wifi,
       #custom-vpn,
       #pulseaudio,
+      #backlight,
       #battery,
       #custom-power,
       #mpris,

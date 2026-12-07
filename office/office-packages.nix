@@ -35,7 +35,6 @@ in
     kdePackages.qtsvg # dolphin svg icons
     vlc
     flameshot
-    mullvad-vpn
   ];
 
   # fonts for thunderbird's modules
@@ -48,7 +47,10 @@ in
   # mullvad
   services.mullvad-vpn = {
     enable = true;
-    gui.enable = true;
+    # Power saving: no Electron GUI app (it was idling at ~14% CPU). The
+    # daemon keeps the VPN up; the waybar VPN menu and the `mullvad` CLI
+    # control it.
+    gui.enable = false;
   };
 
 }

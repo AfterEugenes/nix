@@ -5,6 +5,7 @@
     ./hardware-configuration.nix
     ./sound.nix
     ./graphics.nix
+    ./power.nix
   ];
 
   networking.hostName = "thinkpad";
