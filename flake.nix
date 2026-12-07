@@ -46,7 +46,9 @@
           {
             home-manager.useGlobalPkgs = true;
             home-manager.useUserPackages = true;
-            home-manager.users.fihnn = import ./home.nix;
+
+            home-manager.users.fihnn = import ./fihnn/home.nix;
+
           }
 
           # Allow unfree packages

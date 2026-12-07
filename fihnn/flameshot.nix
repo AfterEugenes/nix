@@ -1,7 +1,5 @@
-{ pkgs, ... }:
-
+{ pkgs, imports, ... }:
 {
-  home.stateVersion = "26.11"; # Match your NixOS release; don't change it later.
 
   services.flameshot = {
     enable = true;
@@ -21,4 +19,5 @@
   systemd.user.tmpfiles.rules = [
     "d /Persistent/Pictures/Screenshots 0755 - - -"
   ];
+
 }
