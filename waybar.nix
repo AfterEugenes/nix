@@ -1,7 +1,7 @@
 # Waybar status bar for Sway.
 # Left side: media player, workspaces (plus the next free one), disk space and
 # power draw (details on hover). Center: the focused window. Right side: tray,
-# network status (speeds on hover), VPN, audio, battery level, a lock button,
+# network status (speeds on hover), VPN, audio, battery level,
 # the date and the time.
 # Interactive: click the network module for a Wi-Fi menu (connect/disconnect and
 # enable/disable the wifi radio), click the VPN module for a VPN menu (Mullvad
@@ -687,7 +687,6 @@ let
       "custom/vpn"
       "pulseaudio"
       "battery"
-      "custom/lock"
       "clock"
     ];
 
@@ -806,14 +805,6 @@ let
       tooltip-format = "{used} used out of {total} on {path} ({percentage_used}%)";
     };
 
-    # Lock button: click locks the screen with swaylock (dark screen, forks
-    # into the background once locked).
-    "custom/lock" = {
-      format = "󰌾  lock";
-      tooltip-format = "Lock the screen";
-      on-click = "${pkgs.swaylock}/bin/swaylock -f -c 0a0a0a";
-    };
-
     # Date chip; its tooltip shows a full month calendar.
     clock = {
       format = "󰥔  {:%H:%M}";
@@ -883,7 +874,6 @@ in
       #custom-power,
       #mpris,
       #disk,
-      #custom-lock,
       #clock {
         padding: 0 10px;
         margin: 3px 3px;

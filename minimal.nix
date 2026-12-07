@@ -5,12 +5,11 @@
   # You can use https://search.nixos.org/ to find more packages (and options).
   environment.systemPackages = with pkgs; [
     # minimal
-    neovim
-    wget
-    git
-    firefox
     alacritty
     wl-clipboard
+    neovim
+    git
+    firefox
   ];
 
   # Allow unfree packages

@@ -10,6 +10,7 @@ let
     # The greeter runs sway with `--config`, so it never sees /etc/sway/config.d/*.
     # Set the keyboard layout here too, otherwise passwords are typed in US layout.
     input * xkb_layout "fr"
+    input * xkb_options "caps:swapescape"
 
     # `-l` activates layer-shell mode. Notice that `swaymsg exit` will run after gtkgreet.
     exec "${pkgs.gtkgreet}/bin/gtkgreet -l; swaymsg exit"
@@ -26,9 +27,10 @@ in
     mako # Notification utility.
   ];
 
-  # Enable the KDE Plasma Display Manager.
+  # Display Manager.
   # services.displayManager.sddm.enable = true;
   # services.displayManager.sddm.wayland.enable = true;
+
   services.greetd = {
     enable = true;
     settings = {
@@ -48,6 +50,7 @@ in
   services.xserver.xkb = {
     layout = "fr";
     variant = "";
+    options = "caps:swapescape";
   };
 
   # Enable Sway.
@@ -60,19 +63,18 @@ in
   # Sway's keyboard
   environment.etc."sway/config.d/keyboard.conf".text = ''
     input * xkb_layout "fr"
+    input * xkb_options "caps:swapescape"
   '';
 
-  # Screenshot key. The stock sway config binds Print to bare `grim`, which
-  # always writes grim's own default ~/Pictures/<date>_grim.png - it ignores
-  # Flameshot's settings completely (grim has no config file at all). Take the
-  # binding over (sway's config.d is included at the end of the stock config,
-  # and unbindsym drops the stock binding): `flameshot full` keeps the same
-  # instant full-screen capture, but saves through the Flameshot config managed
-  # in home.nix (savePath + savePathFixed -> /Persistent/Pictures/Screenshots).
-  # Prefer interactive region selection? Use `flameshot gui` instead.
+  # Screenshot key.
   environment.etc."sway/config.d/screenshot.conf".text = ''
     unbindsym Print
     bindsym Print exec flameshot full
+  '';
+
+  # Lock the screen with Win+Escape.
+  environment.etc."sway/config.d/lock.conf".text = ''
+    bindsym Mod4+Escape exec ${pkgs.swaylock}/bin/swaylock -c 0a0a0a
   '';
 
   # Applies the same keyboard layout to your TTY text consoles

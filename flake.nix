@@ -17,7 +17,7 @@
 
       commonModules = [
         home-manager.nixosModules.default
-        # common configs for utilities
+        # common configs
         ./utilities.nix
         ./users.nix
         ./desktop.nix
