@@ -47,7 +47,7 @@
             home-manager.useGlobalPkgs = true;
             home-manager.useUserPackages = true;
 
-            home-manager.users.fihnn = import ./home/fihnn.nix;
+            home-manager.users.fihnn = import ./home/fihnn;
 
           }
 
