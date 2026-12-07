@@ -72,7 +72,11 @@ in
     bindsym Print exec flameshot full
   '';
 
-  # Lock the screen with Win+Escape.
+  # Lock the screen with Win + Caps Lock (physical Caps Lock key). The
+  # Esc/Caps Lock swap (keyboard.conf) exchanges the two keysyms, so the
+  # physical Caps Lock key sends Escape and bindsym matches keysyms:
+  # Mod4+Escape below IS the physical Win+Caps Lock chord. The physical Esc
+  # key sends Caps_Lock after the swap and is deliberately left unbound here.
   environment.etc."sway/config.d/lock.conf".text = ''
     bindsym Mod4+Escape exec ${pkgs.swaylock}/bin/swaylock -c 0a0a0a
   '';

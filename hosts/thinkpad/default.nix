@@ -7,7 +7,7 @@
     ./graphics.nix
   ];
 
-  networking.hostName = "nixos";
+  networking.hostName = "thinkpad";
 
   system.stateVersion = "26.05";
 }
