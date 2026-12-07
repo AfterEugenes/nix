@@ -17,7 +17,6 @@
       ts-comments-nvim
       tokyonight-nvim
       grug-far-nvim
-      flash-nvim
       which-key-nvim
       gitsigns-nvim
       trouble-nvim
@@ -31,9 +30,8 @@
       snacks-nvim
     ];
 
-    initLua = builtins.replaceStrings
-      [ "@ARTWORK_DIR@" ]
-      [ "${./artworks}" ]
-      (builtins.readFile ./nvim.lua);
+    initLua = builtins.replaceStrings [ "@ARTWORK_DIR@" ] [ "${./artworks}" ] (
+      builtins.readFile ./nvim.lua + builtins.readFile ./shortcuts.lua
+    );
   };
 }

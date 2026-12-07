@@ -11,6 +11,8 @@ vim.g.maplocalleader = " "
 require("mini.pairs").setup()
 require("mini.ai").setup()
 require("mini.icons").setup()
+require("mini.git").setup()
+
 require("ts-comments").setup()
 
 require("tokyonight").setup({
@@ -19,7 +21,6 @@ require("tokyonight").setup({
 vim.cmd.colorscheme("tokyonight")
 
 require("grug-far").setup()
-require("flash").setup()
 require("which-key").setup()
 require("gitsigns").setup()
 require("trouble").setup()
@@ -132,15 +133,3 @@ require("snacks").setup({
 		},
 	},
 })
-
-vim.keymap.set("n", "<leader>e", function()
-	Snacks.explorer({ cwd = vim.fn.getcwd() })
-end, { desc = "File explorer" })
-
-vim.keymap.set("n", "<leader><space>", function()
-	Snacks.picker.files()
-end, { desc = "Find files" })
-
-vim.keymap.set("n", "<leader>m", function()
-	Snacks.dashboard.open()
-end, { desc = "Open main menu" })
