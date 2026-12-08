@@ -42,6 +42,7 @@
           ./terminal
           ./cysec
           ./office
+          ./dev
 
           # other
           ./social

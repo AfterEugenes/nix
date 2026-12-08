@@ -79,6 +79,16 @@ vim.api.nvim_create_autocmd("FileType", {
 	end,
 })
 
+-- Markdown renderers (md-render.nvim and friends) only draw their decorations
+-- and hide the raw `![](...)` / `![[...]]` syntax when conceal is on; the
+-- default conceallevel is 0, which makes them look like they "do nothing".
+vim.api.nvim_create_autocmd("FileType", {
+	pattern = "markdown",
+	callback = function()
+		vim.opt_local.conceallevel = 2
+	end,
+})
+
 require("lualine").setup({})
 
 local artwork_dir = "@ARTWORK_DIR@"
@@ -136,6 +146,16 @@ require("snacks").setup({
 })
 
 require("noice").setup({
+	-- Let Neovim show errors/messages natively instead of swallowing them into
+	-- transient noice popups (that hid a startup crash). `:messages` and the
+	-- usual "Press ENTER" error prompts work again; noice still handles the
+	-- cmdline/palette UI below.
+	messages = {
+		enabled = false,
+	},
+	notify = {
+		enabled = false,
+	},
 	lsp = {
 		-- override markdown rendering so that **cmp** and other plugins use **Treesitter**
 		override = {
@@ -287,4 +307,24 @@ require("typst-preview").setup({
 	end,
 })
 
-require("render-markdown").setup({})
+-- render-markdown.nvim was replaced by md-render.nvim.
+-- NOTE: Lua comments are `--`; `#` is the length operator, so a `#` comment
+-- here still ran render-markdown's setup and then died on `#nil`, aborting
+-- everything below (and md-render) at startup.
+-- require("render-markdown").setup({})
+
+-- md-render.nvim is loaded defensively: whatever its API is, a missing module
+-- or a setup() that throws must not abort init.lua again. The failure is
+-- reported natively (it now stays in :messages) instead of being swallowed.
+local md_ok, md_render = pcall(require, "md-render")
+if not md_ok then
+	md_ok, md_render = pcall(require, "md_render")
+end
+if not md_ok then
+	vim.notify("md-render.nvim is not loadable: " .. tostring(md_render), vim.log.levels.ERROR)
+elseif type(md_render.setup) == "function" then
+	local setup_ok, err = pcall(md_render.setup, {})
+	if not setup_ok then
+		vim.notify("md-render.nvim setup() failed: " .. tostring(err), vim.log.levels.ERROR)
+	end
+end

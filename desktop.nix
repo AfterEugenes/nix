@@ -23,6 +23,7 @@ in
 {
   environment.systemPackages = with pkgs; [
     mako # Notification utility.
+    kdePackages.plasma-vault # Encrypted vaults (KDE)
   ];
 
   # Display Manager.

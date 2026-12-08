@@ -5,5 +5,6 @@
   imports = [
     ./flameshot.nix
     ./nvim.nix
+    ./kitty.nix
   ];
 }

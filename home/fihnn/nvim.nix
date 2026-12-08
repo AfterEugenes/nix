@@ -1,5 +1,17 @@
 { pkgs, ... }:
 
+let
+  md-render = pkgs.vimUtils.buildVimPlugin {
+    pname = "md-render.nvim";
+    version = "latest";
+    src = pkgs.fetchFromGitHub {
+      owner = "delphinus";
+      repo = "md-render.nvim";
+      rev = "main";
+      hash = "sha256-MojjE866zcc4raqeYHrFgL4ztkdbPexSOjs5h07IK54=";
+    };
+  };
+in
 {
   home.packages = with pkgs; [
     nixfmt
@@ -33,7 +45,9 @@
       telescope-nvim
       vim-illuminate
       typst-preview-nvim
+
       render-markdown-nvim
+      md-render
     ];
 
     initLua = builtins.replaceStrings [ "@ARTWORK_DIR@" ] [ "${./artworks}" ] (

@@ -86,15 +86,17 @@ vim.keymap.set("n", "<leader>fb", builtin.buffers, {
 	silent = true,
 })
 
--- Markdown helpers: take a picture, save it next to your note and paste the
--- embed link, e.g. `![[Picture_2026-12-07_23-55-12.png]]`, so the website can
--- resolve it right away.
--- The PNG goes to <note folder>/<image dir>/<name>.png and the wikilink is
+-- Markdown helpers: take a picture, save it next to your note and paste it as
+-- a standard Markdown image, e.g. `![](assets/Picture_2026-12-07_23-55-12.png)`.
+-- That is the format every renderer draws as an actual picture - md-render's
+-- preview renders it automatically, and so do GitHub and the website - where
+-- an Obsidian `![[wikilink]]` embed usually renders as just a link.
+-- The PNG goes to <note folder>/<image dir>/<name>.png and the image link is
 -- inserted at the cursor. Knobs (set before this file is sourced):
 
 local image_dir = vim.g.md_image_dir or "assets"
 local name_format = vim.g.md_name_format or "Picture_%s.png"
-local link_format = vim.g.md_link_format or "![[%s]]"
+local link_format = vim.g.md_link_format or "![%s](%s)" -- alt text, path
 local capture_cmd = vim.g.md_capture_cmd or { "flameshot", "gui", "-r" }
 
 local function notify(msg, level)
@@ -145,7 +147,17 @@ local function insert_at_cursor(text)
 	vim.api.nvim_win_set_cursor(0, { row, col + #text })
 end
 
--- save `data` (PNG bytes) and insert the embed link at the cursor
+-- what the inserted link points at: the PNG is written to <image dir>/<name>,
+-- so the link has to carry that path too - a bare filename (e.g.
+-- `![[Picture.png]]`) resolves for neither a renderer nor the website
+local function link_target(name)
+	if image_dir:match("^[/~]") then
+		return vim.fn.fnamemodify(vim.fn.expand(image_dir), ":p") .. "/" .. name
+	end
+	return (image_dir:gsub("/+$", "")) .. "/" .. name
+end
+
+-- save `data` (PNG bytes) and insert the Markdown image link at the cursor
 local function save_and_insert(data)
 	if data == "" then
 		notify("no image captured, nothing inserted", vim.log.levels.WARN)
@@ -168,7 +180,7 @@ local function save_and_insert(data)
 	file:write(data)
 	file:close()
 
-	insert_at_cursor(link_format:format(name))
+	insert_at_cursor(link_format:format(name, link_target(name)))
 	notify("saved " .. path)
 end
 
@@ -180,29 +192,29 @@ vim.api.nvim_create_autocmd("FileType", {
 		})
 		vim.keymap.set("n", "<leader>ms", function()
 			save_and_insert(run_capture(capture_cmd))
-		end, { buffer = args.buf, desc = "Screenshot (markdown format ![[Picture]])" })
+		end, { buffer = args.buf, desc = "Screenshot (as ![](assets/Picture.png))" })
 
 		vim.keymap.set("n", "<leader>mc", function()
 			save_and_insert(run_capture({ "wl-paste", "--type", "image/png" }))
-		end, { buffer = args.buf, desc = "Clipboard image (markdown format ![[Picture]])" })
+		end, { buffer = args.buf, desc = "Clipboard image (as ![](assets/Picture.png))" })
 
-		-- render-markdown hardcodes `split = 'right'` and offers no option
-		-- for it, so open the preview and move the new window to the left
+		-- md-render preview in a split on the left. `:MdRender split` shows the
+		-- source and the render side by side and `topleft vert` puts the render
+		-- at the far left; pressing the key again closes that split.
 		vim.keymap.set("n", "<leader>mp", function()
-			local before = {}
+			local src_name = vim.api.nvim_buf_get_name(0)
 			for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
-				before[w] = true
-			end
-			require("render-markdown").preview()
-			local src_win = vim.api.nvim_get_current_win()
-			for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
-				if not before[w] then
-					vim.api.nvim_set_current_win(w)
-					vim.cmd("wincmd H") -- move the preview window to the far left
-					vim.api.nvim_set_current_win(src_win)
-					break
+				local b = vim.api.nvim_win_get_buf(w)
+				if
+					vim.b[b].md_render -- a buffer md-render renders into
+					and vim.api.nvim_win_get_config(w).relative == "" -- not a float
+					and (src_name == "" or vim.api.nvim_buf_get_name(b) == src_name .. " [render]")
+				then
+					vim.api.nvim_win_close(w, true)
+					return
 				end
 			end
-		end, { desc = "markdown preview", buffer = args.buf, silent = true })
+			vim.cmd("topleft vert MdRender split")
+		end, { desc = "markdown preview (split left, toggle)", buffer = args.buf, silent = true })
 	end,
 })
