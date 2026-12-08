@@ -28,6 +28,12 @@
       nui-nvim
       lualine-nvim
       snacks-nvim
+      noice-nvim
+      aerial-nvim
+      telescope-nvim
+      vim-illuminate
+      typst-preview-nvim
+      render-markdown-nvim
     ];
 
     initLua = builtins.replaceStrings [ "@ARTWORK_DIR@" ] [ "${./artworks}" ] (
