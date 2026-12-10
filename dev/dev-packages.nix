@@ -1,9 +1,7 @@
-{ imports, pkgs, ... }:
+{ pkgs, ... }:
 
 {
   environment.systemPackages = with pkgs; [
-    cargo
-    rustc
-    gcc
+    shellify
   ];
 }
