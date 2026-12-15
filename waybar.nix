@@ -700,7 +700,7 @@ let
     # The next unused workspace (highest in use + 1); clicking opens it.
     "custom/next-workspace" = {
       exec = "${nextWorkspace}";
-      interval = 2;
+      interval = 10;
       signal = 8;
       return-type = "json";
       format = "{text}";
@@ -717,7 +717,7 @@ let
     # netStatus script).
     "custom/wifi" = {
       exec = "${netStatus}";
-      interval = 2;
+      interval = 10;
       return-type = "json";
       format = "{text}";
       on-click = "${wifiMenu}";
@@ -729,7 +729,7 @@ let
     # Mullvad, the openvpn-ensimag service and NM-imported profiles.
     "custom/vpn" = {
       exec = "${vpnStatus}";
-      interval = 2;
+      interval = 10;
       return-type = "json";
       format = "{text}";
       on-click = "${vpnMenu}";
@@ -784,7 +784,7 @@ let
     # turns orange/red on low battery like the battery tile does.
     "custom/power" = {
       exec = "${powerInfo}";
-      interval = 2;
+      interval = 5;
       return-type = "json";
       format = "{text}";
     };
@@ -797,9 +797,9 @@ let
     # interval is essential: with the default 0 the module only reacts to
     # player events, so the title freezes on the first track and the playtime
     # ([{position}/{length}] in the hover text) never moves - MPRIS never emits
-    # position updates, they must be polled. 1s keeps both live.
+    # position updates, they must be polled. 5s keeps updates live with fewer wakeups.
     mpris = {
-      interval = 1;
+      interval = 5;
       format = "{player_icon} {title} - {artist}";
       format-paused = "{status_icon} {title} - {artist}";
       player-icons = {

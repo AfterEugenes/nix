@@ -21,4 +21,34 @@
   hardware.graphics.extraPackages = with pkgs; [
     intel-media-driver
   ];
+
+  # NVIDIA MX550 (PCI:3:0:0, Ampere GA107) via PRIME Render Offload + RTD3
+  # fine-grained power management: the dGPU stays powered off (D3cold) during
+  # normal work and wakes only for processes launched with `nvidia-offload`.
+  services.xserver.videoDrivers = [ "nvidia" ];
+
+  hardware.nvidia = {
+    modesetting.enable = true;
+    open = true;
+    powerManagement = {
+      enable = true;
+      finegrained = true;
+    };
+    prime = {
+      offload = {
+        enable = true;
+        enableOffloadCmd = true;
+      };
+      intelBusId = "PCI:0:2:0";
+      nvidiaBusId = "PCI:3:0:0";
+    };
+  };
+
+  # Keep Sway on the Intel iGPU so the compositor never opens the NVIDIA DRM
+  # device and prevents the dGPU from entering D3cold.
+  programs.sway.extraSessionCommands = ''
+    if [ -e /dev/dri/by-path/pci-0000:00:02.0-card ]; then
+      export WLR_DRM_DEVICES=/dev/dri/by-path/pci-0000:00:02.0-card
+    fi
+  '';
 }

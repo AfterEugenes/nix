@@ -23,7 +23,8 @@ in
 {
   environment.systemPackages = with pkgs; [
     mako # Notification utility.
-    kdePackages.plasma-vault # Encrypted vaults (KDE)
+    # kdePackages.plasma-vault # Encrypted vaults (KDE)
+    gocryptfs # Backend used by plasma-vault to mount .enc vaults (must be in PATH)
   ];
 
   # Display Manager.
@@ -78,6 +79,20 @@ in
   # key sends Caps_Lock after the swap and is deliberately left unbound here.
   environment.etc."sway/config.d/lock.conf".text = ''
     bindsym Mod4+Escape exec ${pkgs.swaylock}/bin/swaylock -c 0a0a0a
+  '';
+
+  # The scratchpad keys live on Ctrl, not Win. On the fr (AZERTY) layout the
+  # "6" and "minus" keysyms share one physical key, so Win+6 (switch to
+  # workspace 6) is physically Win+Shift+<minus key>. The stock config binds
+  # `$mod+Shift+minus` to "move scratchpad", so every time you switched to
+  # workspace 6 it also banished the focused window to the scratchpad. Unbind
+  # the stock Win combos and rebind the scratchpad to Ctrl so it can never
+  # collide with the Win+<number> workspace keys again.
+  environment.etc."sway/config.d/scratchpad.conf".text = ''
+    unbindsym Mod4+Shift+minus
+    unbindsym Mod4+minus
+    bindsym Ctrl+minus scratchpad show
+    bindsym Ctrl+Shift+minus move scratchpad
   '';
 
   # Applies the same keyboard layout to your TTY text consoles

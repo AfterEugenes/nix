@@ -8,12 +8,18 @@
       url = "github:nix-community/home-manager/release-26.11";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+
+    antigravity-nix = {
+      url = "github:jacopone/antigravity-nix";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs =
-    { nixpkgs, home-manager, ... }:
+    { nixpkgs, home-manager, ... }@inputs:
     let
       system = "x86_64-linux"; # Use "aarch64-linux" on ARM Linux.
+      specialArgs = { inherit inputs; };
 
       commonModules = [
         home-manager.nixosModules.default
@@ -28,7 +34,7 @@
       mkConfig =
         profileModules:
         nixpkgs.lib.nixosSystem {
-          inherit system;
+          inherit system specialArgs;
           modules = commonModules ++ profileModules;
         };
     in
@@ -47,6 +53,7 @@
           # other
           ./social
           ./vpn
+          ./games
         ];
 
         tower = mkConfig [
