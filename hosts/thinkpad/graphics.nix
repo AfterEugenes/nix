@@ -46,9 +46,12 @@
 
   # Keep Sway on the Intel iGPU so the compositor never opens the NVIDIA DRM
   # device and prevents the dGPU from entering D3cold.
+  # Resolve the by-path symlink first: wlroots splits WLR_DRM_DEVICES on ':',
+  # so a path containing a PCI address (pci-0000:00:02.0-card) gets split into
+  # bogus entries and Sway exits with "Unable to create backend".
   programs.sway.extraSessionCommands = ''
-    if [ -e /dev/dri/by-path/pci-0000:00:02.0-card ]; then
-      export WLR_DRM_DEVICES=/dev/dri/by-path/pci-0000:00:02.0-card
+    if intel_card=$(${pkgs.coreutils}/bin/readlink -f /dev/dri/by-path/pci-0000:00:02.0-card 2>/dev/null) && [ -c "$intel_card" ]; then
+      export WLR_DRM_DEVICES="$intel_card"
     fi
   '';
 }

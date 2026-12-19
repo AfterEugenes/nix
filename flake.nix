@@ -26,8 +26,6 @@
         # common configs
         ./utilities.nix
         ./users.nix
-        ./desktop.nix
-        ./waybar.nix
         ./minimal.nix
       ];
 
@@ -45,6 +43,7 @@
           ./hosts/thinkpad
 
           # code and work
+          ./graphical
           ./terminal
           ./cysec
           ./office
@@ -61,6 +60,7 @@
           ./hosts/thinkpad
 
           #code and work
+          ./graphical
           ./terminal
           ./office
 
