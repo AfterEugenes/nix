@@ -55,7 +55,15 @@ in
 
   services.syncthing = {
     enable = true;
+    user = "fihnn";
+    group = "users";
     openDefaultPorts = true; # Open ports in the firewall for Syncthing. (NOTE: this will not open syncthing gui port)
   };
+
+  # Ensure existing Syncthing state/config created under the default `syncthing`
+  # user is owned by `fihnn:users` while preserving existing file permissions.
+  systemd.tmpfiles.rules = [
+    "Z /var/lib/syncthing - fihnn users -"
+  ];
 
 }

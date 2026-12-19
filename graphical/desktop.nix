@@ -18,6 +18,67 @@ let
       -b 'Poweroff' 'systemctl poweroff' \
       -b 'Reboot' 'systemctl reboot'
   '';
+
+  # Pick a random image from ~/Pictures/Wallpapers (avoiding immediate repeats)
+  # and apply it via Sway IPC. Exits cleanly if no Sway session or wallpapers
+  # exist, so devices without the folder keep Sway's default wallpaper.
+  swayWallpaper = pkgs.writeShellScript "sway-wallpaper" ''
+    set -eu
+
+    pictures_dir="$(${pkgs.xdg-user-dirs}/bin/xdg-user-dir PICTURES 2>/dev/null || true)"
+    pictures_dir="''${pictures_dir:-$HOME/Pictures}"
+    wallpaper_dir="$pictures_dir/Wallpapers"
+
+    [ -d "$wallpaper_dir" ] || exit 0
+
+    sock="''${SWAYSOCK:-}"
+    if [ -z "$sock" ] || [ ! -S "$sock" ]; then
+      runtime_dir="''${XDG_RUNTIME_DIR:-/run/user/$(${pkgs.coreutils}/bin/id -u)}"
+      sock=""
+      for candidate in "$runtime_dir"/sway-ipc.*.sock; do
+        if [ -S "$candidate" ]; then
+          sock="$candidate"
+          break
+        fi
+      done
+    fi
+    [ -n "$sock" ] && [ -S "$sock" ] || exit 0
+
+    state_file="''${XDG_RUNTIME_DIR:-/tmp}/sway-wallpaper.current"
+    prev=""
+    if [ -f "$state_file" ]; then
+      prev="$(${pkgs.coreutils}/bin/cat "$state_file" 2>/dev/null || true)"
+    fi
+
+    mapfile -d "" -t images < <(
+      ${pkgs.findutils}/bin/find -L "$wallpaper_dir" -maxdepth 1 -type f \
+        \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.webp' \) \
+        -print0
+    )
+
+    count="''${#images[@]}"
+    [ "$count" -gt 0 ] || exit 0
+
+    if [ "$count" -gt 1 ] && [ -n "$prev" ]; then
+      filtered=()
+      for img in "''${images[@]}"; do
+        [ "$img" = "$prev" ] || filtered+=("$img")
+      done
+      if [ "''${#filtered[@]}" -gt 0 ]; then
+        images=("''${filtered[@]}")
+      fi
+    fi
+
+    idx="$(${pkgs.coreutils}/bin/shuf -i "0-$((''${#images[@]} - 1))" -n 1)"
+    chosen="''${images[$idx]}"
+
+    escaped="''${chosen//\\/\\\\}"
+    escaped="''${escaped//\"/\\\"}"
+
+    if SWAYSOCK="$sock" ${pkgs.sway}/bin/swaymsg "output * bg \"$escaped\" fill" >/dev/null; then
+      printf '%s' "$chosen" > "$state_file"
+    fi
+  '';
 in
 
 {
@@ -94,6 +155,29 @@ in
     bindsym Ctrl+minus scratchpad show
     bindsym Ctrl+Shift+minus move scratchpad
   '';
+
+  # Wallpaper carousel: picks a random image from ~/Pictures/Wallpapers on Sway
+  # startup and every 15 minutes via a passive user timer (zero idle daemon).
+  systemd.user.services.sway-wallpaper = {
+    description = "Set random Sway wallpaper from ~/Pictures/Wallpapers";
+    wantedBy = [ "sway-session.target" ];
+    unitConfig.ConditionUser = "!@system";
+    serviceConfig = {
+      Type = "oneshot";
+      ExecStart = "${swayWallpaper}";
+    };
+  };
+
+  systemd.user.timers.sway-wallpaper = {
+    description = "Cycle Sway wallpaper every 15 minutes";
+    partOf = [ "sway-session.target" ];
+    wantedBy = [ "sway-session.target" ];
+    unitConfig.ConditionUser = "!@system";
+    timerConfig = {
+      OnUnitActiveSec = "15min";
+      AccuracySec = "1min";
+    };
+  };
 
   # Applies the same keyboard layout to your TTY text consoles
   console.useXkbConfig = true;
