@@ -57,7 +57,7 @@
 
         tower = mkConfig [
           # temporary until hardware is here
-          ./hosts/thinkpad
+          ./hosts/tower
 
           #code and work
           ./graphical
